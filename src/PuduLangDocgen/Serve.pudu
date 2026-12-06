@@ -139,7 +139,7 @@ fn respond(root: Str, connection: &Net.Connection) -> () {
   }
   let answered = reply(root, line)
   let written = Bytes.fromText(head(&answered))
-  let _sent = Net.send(connection, &(if line.startsWith("HEAD ") { written } else { written.concat(&answered.body) }))
+  let _sent = Net.send(connection, &(if line.startsWith("HEAD ") { written } else { written.concat(answered.body) }))
 }
 
 /// The physical path of a regular file inside the root.
