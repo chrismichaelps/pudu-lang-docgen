@@ -44,11 +44,14 @@ export fn head(answered: &Reply) -> Str
 - `reply` — The reply to a request line: files and folder indexes for `GET` and `HEAD`, the site's not-found page for missing files, and plain refusals for malformed or other requests. A `HEAD` reply keeps its body so the head reports its length; only the body is not sent.
 - `answer` — The reply for a request path: the file, a folder's index, or the site's not-found page.
 - `head` — The response head of a reply.
+- `respond` (private) — Reads one request line, builds the reply, and sends it. A `HEAD` request sends the head alone; any other request sends the head joined with the body through `Bytes.concat`, which borrows both operands.
 
 ## Negative Logic (Prohibited Paths)
 
 - Do not serve a file outside the folder, a folder itself, or a symbolic link.
 - Do not accept a request path whose percent escapes are malformed.
+- Do not pass a borrow where `Bytes` is expected: the `concat` method takes a `Bytes` value, while
+  the free `Bytes.concat` takes borrows. 0.1.4 reports E3001 rather than converting one to the other.
 
 ## Edge Cases
 
@@ -62,7 +65,8 @@ MODERATE. Request handling is pure and tested; only `serve` touches the network.
 ## Grill Log
 
 - Q: Use the HTTP server package? A: A minimal loop over the network module, so the preview handles exactly the two methods it needs. Rejected: a larger dependency for static files.
+- Q: Build the response payload with a borrow or a value? A: A value. The `concat` method takes `Bytes`, so `written.concat(answered.body)` is the checked spelling under 0.1.4; the HEAD branch never joins the body. Rejected: `written.concat(&answered.body)`, which asked for an implicit borrow conversion 0.1.4 refuses.
 
 ## Referenced by
 
-[[src/PuduLangDocgen/_MOC]] · [[src/PuduLangDocgen/Command]]
+[[CHANGELOG]] · [[src/PuduLangDocgen/_MOC]] · [[src/PuduLangDocgen/Command]]
