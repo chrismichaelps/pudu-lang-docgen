@@ -69,4 +69,4 @@ MODERATE. Request handling is pure and tested; only `serve` touches the network.
 
 ## Referenced by
 
-[[CHANGELOG]] · [[src/PuduLangDocgen/_MOC]] · [[src/PuduLangDocgen/Command]]
+[[CHANGELOG]] · [[handoffs/2026-12-05-pudu-0-1-4]] · [[src/PuduLangDocgen/_MOC]] · [[src/PuduLangDocgen/Command]]

@@ -7,3 +7,7 @@
 - 2026-09-30 · landing pages (`YamlMime:Landing`), footer links and copyright from metadata, navbar toggle and visible site name on small screens; the website home becomes a landing page · risk low · [[src/PuduLangDocgen/Site/Landing]]
 - 2026-09-30 · 0.1.0 released; `robots.txt` beside the sitemap, README and security policy for the released package, CI on `actions/checkout@v5` · risk low · [[src/PuduLangDocgen/Site/Sitemap]] · [[handoffs/2026-09-29-docgen]]
 - 2026-09-30 · catalog pages as registry-style lists with `defaults` and checked source-path links; website catalogs list real packages without repeated facts · risk low · [[src/PuduLangDocgen/Site/Gallery]]
+
+## Referenced by
+
+[[handoffs/2026-12-05-pudu-0-1-4]]
