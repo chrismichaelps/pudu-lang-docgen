@@ -73,7 +73,7 @@ site.
 
 ### Build from source
 
-Install [Pudu 0.1.2](https://www.pudu-lang.org/download), then:
+Install [Pudu 0.1.4](https://www.pudu-lang.org/download), then:
 
 ```sh
 git clone https://github.com/chrismichaelps/pudu-lang-docgen

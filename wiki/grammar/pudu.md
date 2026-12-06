@@ -1,16 +1,16 @@
 ---
 type: grammar
 language: Pudu
-version: "0.1.2"
+version: "0.1.4"
 tags: [grammar]
 aliases: [Grammar — Pudu, Pudu Grammar]
 ---
 
 # Grammar — Pudu
 
-The Pudu surface this repository is written against, pinned to compiler `0.1.2` as published in
-its release archive. Where this page and the compiler disagree, the compiler wins and this page is
-corrected in the same change.
+The Pudu surface this repository is written against, verified with compiler `0.1.4` as published
+in its release archive; the package keeps its `>=0.1.2 <0.2.0` language floor. Where this page and
+the compiler disagree, the compiler wins and this page is corrected in the same change.
 
 ## SDK Discovery Map
 
@@ -64,6 +64,9 @@ corrected in the same change.
 - Closures: `fn(x: Int) -> Int { x + 1 }`, or the short form `|x: Int| x + 1`. A closure captures
   a copy of every binding it names; state that later calls must observe lives in a `Sync.Cell`.
 - Borrowing: `&T` parameters are read-only views; `*view` copies a borrowed value into an owned one.
+  A method takes its receiver's argument type exactly: `written.concat(other)` passes a `Bytes`
+  value, while the free `Bytes.concat(&left, &right)` takes borrows. 0.1.4 does not insert the
+  conversion between them (E3001).
 
 ## Numbers
 
