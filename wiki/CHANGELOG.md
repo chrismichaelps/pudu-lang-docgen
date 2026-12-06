@@ -1,5 +1,6 @@
 # Changelog
 
+- 2026-12-05 · 0.1.1 released as tag `v0.1.1` with a GitHub release and the API reference attached; the registry serves `@chrismichaelps/pudu-lang-docgen@0.1.1` · risk low · [[handoffs/2026-12-05-pudu-0-1-4]]
 - 2026-12-05 · Pudu 0.1.4 compatibility: `Serve.respond` passes `answered.body` by value to the `Bytes` `concat` method, matching its parameter and keeping the HEAD path body-free; CI pinned to 0.1.4; prepared 0.1.1 with check, fmt, lint, 16 suites (501 assertions), `pudu doc`, `pudu api`, and the sample site build clean · risk low · [[src/PuduLangDocgen/Serve]] · [[handoffs/2026-12-05-pudu-0-1-4]]
 - 2026-09-29 · governance and shared publishing vocabulary · risk low · [[architecture/_MOC]] · [[src/PuduLangDocgen]]
 - 2026-09-29 · layered documentation pipeline: Markdown with extensions, Pudu API and HTTP API reference, navigation, references, theme, search, sitemap, configuration, incremental publishing, preview server, and command line · risk medium · [[architecture/CAPABILITIES]]
