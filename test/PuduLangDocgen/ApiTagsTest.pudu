@@ -1,0 +1,72 @@
+/** @Docgen.Api.TagsTests — documentation tag lines leave the prose and describe their parameters, return, and fields */
+module PuduLangDocgen.ApiTagsTest
+
+import Std.Io as Io
+import Std.Test as Test
+import PuduLangDocgen.Api.Catalog as Catalog
+import PuduLangDocgen.Api.Model as Model
+import PuduLangDocgen.Api.Pages as Pages
+import PuduLangDocgen.Api.Parser as Parser
+import PuduLangDocgen as Docgen
+import PuduLangDocgen.Markdown.Phrase as Phrase
+
+/// Documentation with prose, wrapped tag lines, and a return.
+const DOC: Str = "Moves a point.\n\nKeeps it inside the frame.\n\n@param point  the point to move\n@param by     distance in\n  millimetres\n@returns the moved point"
+
+/// A module with a tagged function and a record described by field tags.
+fn source() -> Str {
+  [
+    "module Demo.Moves",
+    "",
+    "/** A place on the frame.",
+    " *",
+    " * @field x horizontal position",
+    " * @field y vertical position",
+    " */",
+    "export type Point = \{ x: Int, y: Int \}",
+    "",
+    "/// Moves a point.",
+    "///",
+    "/// @param point the point to move",
+    "/// @param by    distance in millimetres",
+    "/// @returns the moved point",
+    "export fn shift(point: Point, by: Int) -> Point \{ point \}"
+  ].join("\n")
+}
+
+/// Rendered pages of the demo module, by path.
+fn bodyOf(path: Str) -> Str {
+  let options = Catalog.defaults()
+  let all = Catalog.select(&[Parser.parse("src/Demo/Moves.pudu", source())], &options)
+  var references: Array[(Str, Docgen.Reference)] = []
+  for reference in Catalog.references(&all, &options) { references = references.push((reference.uid, reference)) }
+  let context = Pages.Context{options: options, references: mapOf(references), outputs: mapOf([]), settings: Phrase.rendering(), units: all}
+  let (found, _problems) = Pages.pages(&all[0], &context)
+  for page in found {
+    if page.path == path { return page.body }
+  }
+  ""
+}
+
+/// Runs every tag contract.
+fn main() -> Int {
+  let tags = Model.tags(DOC)
+  let moves = bodyOf("api/Demo.Moves.html")
+  let point = bodyOf("api/Demo.Moves.Point.html")
+  let checks = Test.suite("ApiTags", &[
+      Test.equals("prose keeps every paragraph and drops tag lines", &tags.prose, &"Moves a point.\n\nKeeps it inside the frame."),
+      Test.equals("parameter descriptions by name, continuation lines joined", &tags.params, &[("point", "the point to move"), ("by", "distance in millimetres")]),
+      Test.equals("return description", &tags.returns, &"the moved point"),
+      Test.equals("field descriptions", &Model.tags("A place.\n@field x across\n@field y down").fields, &[("x", "across"), ("y", "down")]),
+      Test.equals("a blank line ends a tag", &Model.tags("@returns the value\n\nMore prose.").prose, &"More prose."),
+      Test.equals("unknown names describe nothing", &Model.described(&tags.params, "missing"), &""),
+      Test.equals("summaries stop before tag lines", &Model.summary("Short summary.\n@param a first"), &"Short summary."),
+      Test.that("no tag text in the rendered prose", !moves.contains("@param") && !moves.contains("@returns")),
+      Test.that("parameter description beside its type", moves.contains("<dt><code>by</code></dt><dd><code>Int</code><div class=\"api-doc\">\n<p>distance in millimetres</p>")),
+      Test.that("return description under its type", moves.contains("<h4>Returns</h4>") && moves.contains("<p>the moved point</p>")),
+      Test.that("field tags fill the fields table", point.contains("<p>horizontal position</p>") && !point.contains("@field"))
+    ])
+  let ran = Test.run(&checks)
+  for failure in Test.failuresOf(&ran) { let _printed = Io.writeErrorLine(failure) }
+  Test.report(&ran)
+}

@@ -3,6 +3,7 @@ module PuduLangDocgen.Api.Pages
 
 import Std.Map as Map
 import PuduLangDocgen.Api.Catalog as Catalog
+import PuduLangDocgen.Api.Lifecycle as Lifecycle
 import PuduLangDocgen.Api.Model as Model
 import PuduLangDocgen.Api.Signature as Signature
 import PuduLangDocgen as Docgen
@@ -89,9 +90,29 @@ fn declaration(body: Body, unit: &Model.Unit, signature: Str, page: Str, context
   emit(body, "<div class=\"api-signature\"><pre><code class=\"lang-pudu\">" + Signature.html(unit, signature, &context.references, page) + "</code></pre></div>\n")
 }
 
-/// The page title block with the kind shown above the name.
-fn heading(body: Body, kind: Str, title: Str) -> Body {
-  emit(body, "<div class=\"api-heading\"><p class=\"api-kind\">" + Paths.escape(kind) + "</p><h1 id=\"" + Paths.escape(Paths.slug(title)) + "\">" + Paths.escape(title) + "</h1></div>\n")
+/// The stability badge and version line of a declaration.
+fn badges(state: &Lifecycle.State) -> Str {
+  let shown = Lifecycle.badge(state.stability)
+  let since = Lifecycle.sinceText(state)
+  let version = if since.isEmpty() { "" } else { "<span class=\"api-since\">" + Paths.escape(since) + "</span>" }
+
+  "<p class=\"api-badges\"><span class=\"api-badge api-badge-" + shown.modifier + "\">" + Paths.escape(shown.label) + "</span>" + version + "</p>\n"
+}
+
+/// The notice under the heading of a deprecated or feature-gated declaration; nothing for a stable one.
+fn notice(body: Body, state: &Lifecycle.State, unit: &Model.Unit, page: Str, line: Int, context: &Context) -> Body {
+  let text = Lifecycle.noticeText(state)
+  if text.isEmpty() { return body }
+  let shown = Lifecycle.badge(state.stability)
+  let opened = emit(body, "<div class=\"api-notice api-notice-" + shown.modifier + "\" role=\"note\"><p class=\"api-notice-title\">" + Paths.escape(shown.notice) + "</p>\n")
+  emit(documentation(opened, text, unit, page, line, context), "</div>\n")
+}
+
+/// The page title block: the kind above the name, then the stability badges and any notice.
+fn heading(body: Body, kind: Str, title: Str, attributes: &Array[Model.Attribute], unit: &Model.Unit, page: Str, line: Int, context: &Context) -> Body {
+  let state = Lifecycle.of(attributes)
+  let titled = emit(body, "<div class=\"api-heading\"><p class=\"api-kind\">" + Paths.escape(kind) + "</p><h1 id=\"" + Paths.escape(Paths.slug(title)) + "\">" + Paths.escape(title) + "</h1>" + badges(&state) + "</div>\n")
+  notice(titled, &state, unit, page, line, context)
 }
 
 /// A page from a finished body.
@@ -108,7 +129,12 @@ fn summaryTable(body: Body, members: &Array[Model.Member], page: Str, context: &
       case Some(found) => Paths.between(page, found.href)
       case None => "#" + member.name
     }
-    held = emit(held, "<tr><td><a class=\"xref\" href=\"" + Paths.escape(href) + "\"><code>" + Paths.escape(member.name) + "</code></a></td><td>" + Paths.escape(Model.summary(member.doc)) + "</td></tr>\n")
+    let state = Lifecycle.of(&member.attributes)
+    let flag = match state.stability {
+      case Lifecycle.Stable => ""
+      case _ => " <span class=\"api-badge api-badge-" + Lifecycle.badge(state.stability).modifier + "\">" + Lifecycle.badge(state.stability).label + "</span>"
+    }
+    held = emit(held, "<tr><td><a class=\"xref\" href=\"" + Paths.escape(href) + "\"><code>" + Paths.escape(member.name) + "</code></a>" + flag + "</td><td>" + Paths.escape(Model.summary(member.doc)) + "</td></tr>\n")
   }
   emit(held, "</tbody></table></div>\n")
 }
@@ -117,19 +143,24 @@ fn summaryTable(body: Body, members: &Array[Model.Member], page: Str, context: &
 fn detail(body: Body, unit: &Model.Unit, member: &Model.Member, page: Str, context: &Context) -> Body {
   var held = emit(body, "<section class=\"api-member\">\n")
   held = section(held, 3, member.name, member.name)
+  let state = Lifecycle.of(&member.attributes)
+  held = notice(emit(held, badges(&state)), &state, unit, page, member.line, context)
   held = declaration(held, unit, member.signature, page, context)
-  held = documentation(held, member.doc, unit, page, member.line, context)
+  let tags = Model.tags(member.doc)
+  held = documentation(held, tags.prose, unit, page, member.line, context)
   let shown = member.parameters.filter(|parameter: Model.Parameter| parameter.name != "self")
   if !shown.isEmpty() {
     held = emit(held, "<h4>Parameters</h4>\n<dl class=\"api-parameters\">\n")
     for parameter in shown {
-      held = emit(held, "<dt><code>" + Paths.escape(parameter.name) + "</code></dt><dd><code>" + Signature.html(unit, parameter.kind, &context.references, page) + "</code></dd>\n")
+      held = emit(held, "<dt><code>" + Paths.escape(parameter.name) + "</code></dt><dd><code>" + Signature.html(unit, parameter.kind, &context.references, page) + "</code>")
+      held = emit(documentation(held, Model.described(&tags.params, parameter.name), unit, page, member.line, context), "</dd>\n")
     }
     held = emit(held, "</dl>\n")
   }
   if !member.returns.isEmpty() {
     let label = if member.kind == "constant" { "Type" } else { "Returns" }
     held = emit(held, "<h4>" + label + "</h4>\n<p><code>" + Signature.html(unit, member.returns, &context.references, page) + "</code></p>\n")
+    held = documentation(held, tags.returns, unit, page, member.line, context)
   }
   emit(source(held, unit, member.line, context), "</section>\n")
 }
@@ -137,9 +168,9 @@ fn detail(body: Body, unit: &Model.Unit, member: &Model.Member, page: Str, conte
 /// The page of a module.
 fn modulePage(unit: &Model.Unit, context: &Context) -> (Docgen.Page, Array[Docgen.Diagnostic]) {
   let page = Catalog.pageOf(&context.options, unit.uid)
-  var body = heading(start(), "Module", unit.uid)
+  var body = heading(start(), "Module", unit.uid, &unit.attributes, unit, page, unit.line, context)
   body = source(body, unit, unit.line, context)
-  body = documentation(body, unit.doc, unit, page, unit.line, context)
+  body = documentation(body, Model.tags(unit.doc).prose, unit, page, unit.line, context)
   for (id, title, kinds) in SECTIONS {
     let members = unit.members.filter(|member: Model.Member| kinds.contains(member.kind))
     if members.isEmpty() { continue }
@@ -154,7 +185,7 @@ fn modulePage(unit: &Model.Unit, context: &Context) -> (Docgen.Page, Array[Docge
 /// The page of one function or constant.
 fn memberPage(unit: &Model.Unit, member: &Model.Member, context: &Context) -> (Docgen.Page, Array[Docgen.Diagnostic]) {
   let page = Catalog.pageOf(&context.options, member.uid)
-  var body = heading(start(), kindName(member.kind), member.name)
+  var body = heading(start(), kindName(member.kind), member.name, &member.attributes, unit, page, member.line, context)
   let moduleHref = Paths.between(page, Catalog.pageOf(&context.options, unit.uid))
   body = emit(body, "<p class=\"api-namespace\">Module <a class=\"xref\" href=\"" + Paths.escape(moduleHref) + "\">" + Paths.escape(unit.uid) + "</a></p>\n")
   body = detail(body, unit, member, page, context)
@@ -164,18 +195,20 @@ fn memberPage(unit: &Model.Unit, member: &Model.Member, context: &Context) -> (D
 /// The page of a record, union, alias, opaque type, or trait.
 fn typePage(unit: &Model.Unit, member: &Model.Member, context: &Context) -> (Docgen.Page, Array[Docgen.Diagnostic]) {
   let page = Catalog.pageOf(&context.options, member.uid)
-  var body = heading(start(), kindName(member.kind), member.name)
+  var body = heading(start(), kindName(member.kind), member.name, &member.attributes, unit, page, member.line, context)
   let moduleHref = Paths.between(page, Catalog.pageOf(&context.options, unit.uid))
   body = emit(body, "<p class=\"api-namespace\">Module <a class=\"xref\" href=\"" + Paths.escape(moduleHref) + "\">" + Paths.escape(unit.uid) + "</a></p>\n")
   body = declaration(body, unit, member.signature, page, context)
   body = source(body, unit, member.line, context)
-  body = documentation(body, member.doc, unit, page, member.line, context)
+  let tags = Model.tags(member.doc)
+  body = documentation(body, tags.prose, unit, page, member.line, context)
   if member.kind == "record" || member.kind == "union" {
     let (id, title, column) = if member.kind == "record" { ("fields", "Fields", "Type") } else { ("variants", "Variants", "Holds") }
     body = emit(section(body, 2, id, title), "<div class=\"table-wrapper\"><table class=\"api-table\"><thead><tr><th>Name</th><th>" + column + "</th><th>Description</th></tr></thead><tbody>\n")
     for inner in member.members {
       body = emit(body, "<tr id=\"" + Paths.escape(inner.name) + "\"><td><code>" + Paths.escape(inner.name) + "</code></td><td><code>" + Signature.html(unit, inner.returns, &context.references, page) + "</code></td><td>")
-      body = emit(documentation(body, inner.doc, unit, page, inner.line, context), "</td></tr>\n")
+      let said = if inner.doc.trim().isEmpty() { Model.described(&tags.fields, inner.name) } else { inner.doc }
+      body = emit(documentation(body, said, unit, page, inner.line, context), "</td></tr>\n")
     }
     body = emit(body, "</tbody></table></div>\n")
   }

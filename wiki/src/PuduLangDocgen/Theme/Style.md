@@ -14,7 +14,10 @@ tags: [module, shallow]
 ## Purpose
 
 The default stylesheet with light, dark, and automatic schemes, responsive navigation, readable
-articles, code, tables, alerts, tabs, cards, and print rules.
+articles, code, tables, alerts, tabs, cards, and print rules. It also styles the API reference
+lifecycle parts: the stability badges (`.api-badge-stable`, `.api-badge-unstable`,
+`.api-badge-deprecated`), the version line (`.api-since`), and the deprecation and unstable
+notices (`.api-notice`, `.api-notice-deprecated`, `.api-notice-title`).
 
 ## Interface
 
@@ -40,6 +43,7 @@ export fn stylesheet() -> Str
 ## Edge Cases
 
 - Print hides navigation and actions and shows every tab panel.
+- A notice's last paragraph loses its bottom margin so the callout does not end with extra space.
 
 ## Depth
 

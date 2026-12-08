@@ -19,8 +19,9 @@ const TIGHT_AFTER: Array[Str] = ["(", "[", ".", "&", "*", "!"]
 /// The module declared in a source file at a project-relative path.
 export fn parse(path: Str, source: Str) -> Model.Unit {
   let tokens = Lexer.tokens(source)
-  var unit = Model.Unit{uid: fallbackName(path), path: path, doc: "", line: 1, imports: [], members: [], implementations: []}
+  var unit = Model.Unit{uid: fallbackName(path), path: path, doc: "", line: 1, attributes: [], imports: [], members: [], implementations: []}
   var doc = ""
+  var attributes: Array[Model.Attribute] = []
   var exported = false
   var index = 0
   while index < tokens.length() {
@@ -30,13 +31,18 @@ export fn parse(path: Str, source: Str) -> Model.Unit {
       let (text, next) = docAt(&tokens, index)
       doc = text
       index = next
+    } else if isAttribute(&tokens, index) {
+      let (held, next) = attributeAt(&tokens, index)
+      attributes = attributes.push(held)
+      index = next
     } else if word == "export" {
       exported = true
       index = index + 1
     } else if word == "module" {
       let (name, next) = dotted(&tokens, index + 1)
-      unit = Model.Unit{..unit, uid: name, doc: doc, line: token.line}
+      unit = Model.Unit{..unit, uid: name, doc: doc, line: token.line, attributes: attributes}
       doc = ""
+      attributes = []
       index = next
     } else if word == "import" {
       let (name, next) = dotted(&tokens, index + 1)
@@ -50,23 +56,46 @@ export fn parse(path: Str, source: Str) -> Model.Unit {
       index = after
     } else if word == "fn" || word == "async" || word == "type" || word == "trait" || word == "const" {
       let (found, next) = declaration(&tokens, index, doc, exported, unit.uid)
-      unit = Model.Unit{..unit, members: unit.members.push(found)}
+      unit = Model.Unit{..unit, members: unit.members.push(Model.Member{..found, attributes: attributes})}
       doc = ""
+      attributes = []
       exported = false
       index = next
     } else if word == "impl" {
       let (held, next) = implementation(&tokens, index)
       unit = Model.Unit{..unit, implementations: unit.implementations.push(held)}
       doc = ""
+      attributes = []
       exported = false
       index = next
     } else {
       doc = ""
+      attributes = []
       exported = false
       index = index + 1
     }
   }
   unit
+}
+
+/// Whether an attribute `@name` starts at an index.
+fn isAttribute(tokens: &Array[Lexer.Token], index: Int) -> Bool {
+  tokens[index].kind == Lexer.Symbol && tokens[index].text == "@" && index + 1 < tokens.length() && tokens[index + 1].kind == Lexer.Word
+}
+
+/// An attribute `@name` or `@name(arguments)` at an index, and the index after it.
+fn attributeAt(tokens: &Array[Lexer.Token], index: Int) -> (Model.Attribute, Int) {
+  let name = tokens[index + 1].text
+  let after = index + 2
+  if after >= tokens.length() || tokens[after].text != "(" { return (Model.Attribute{name: name, arguments: []}, after) }
+  let close = matching(tokens, after)
+  let arguments = listed(tokens, after + 1, close - 1).map(|range: (Int, Int)| unquoted(render(tokens, range[0], range[1])))
+  (Model.Attribute{name: name, arguments: arguments}, close)
+}
+
+/// A string literal's text without its quotes; other text unchanged.
+fn unquoted(text: Str) -> Str {
+  if text.length() >= 2 && text.startsWith("\"") && text.endsWith("\"") { text.drop(1).take(text.length() - 2) } else { text }
 }
 
 /// Tokens joined the way declarations are conventionally written.
@@ -151,7 +180,7 @@ fn matching(tokens: &Array[Lexer.Token], index: Int) -> Int {
 /// Whether a token starts a new declaration or its documentation.
 fn starts(tokens: &Array[Lexer.Token], index: Int) -> Bool {
   let token = tokens[index]
-  if token.kind == Lexer.LineDoc || token.kind == Lexer.BlockDoc { return true }
+  if token.kind == Lexer.LineDoc || token.kind == Lexer.BlockDoc || isAttribute(tokens, index) { return true }
   if token.kind != Lexer.Word { return false }
   if STARTS.contains(token.text) { return true }
   token.text == "fn" && index + 1 < tokens.length() && tokens[index + 1].kind == Lexer.Word
@@ -203,7 +232,7 @@ fn declaration(tokens: &Array[Lexer.Token], index: Int, doc: Str, exported: Bool
 
 /// An empty member of a kind.
 fn member(uid: Str, name: Str, kind: Str, doc: Str, line: Int, exported: Bool) -> Model.Member {
-  Model.Member{uid: uid, name: name, kind: kind, signature: "", doc: doc, line: line, exported: exported, parameters: [], returns: "", members: []}
+  Model.Member{uid: uid, name: name, kind: kind, signature: "", doc: doc, line: line, exported: exported, parameters: [], returns: "", members: [], attributes: []}
 }
 
 /// A function or method; bodies, when present, are skipped.
@@ -312,6 +341,7 @@ fn traitAt(tokens: &Array[Lexer.Token], index: Int, doc: Str, exported: Bool, ow
 fn methodsIn(tokens: &Array[Lexer.Token], from: Int, to: Int, owner: Str, exported: Bool) -> Array[Model.Member] {
   var methods: Array[Model.Member] = []
   var doc = ""
+  var attributes: Array[Model.Attribute] = []
   var cursor = from
   while cursor < to {
     let token = tokens[cursor]
@@ -319,10 +349,15 @@ fn methodsIn(tokens: &Array[Lexer.Token], from: Int, to: Int, owner: Str, export
       let (text, next) = docAt(tokens, cursor)
       doc = text
       cursor = next
+    } else if isAttribute(tokens, cursor) {
+      let (held, next) = attributeAt(tokens, cursor)
+      attributes = attributes.push(held)
+      cursor = next
     } else if token.kind == Lexer.Word && (token.text == "fn" || token.text == "async") {
       let (method, next) = function(tokens, cursor, doc, exported, owner, "method")
-      methods = methods.push(method)
+      methods = methods.push(Model.Member{..method, attributes: attributes})
       doc = ""
+      attributes = []
       cursor = if next > cursor { next } else { cursor + 1 }
     } else { cursor = cursor + 1 }
   }

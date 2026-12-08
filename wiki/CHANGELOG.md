@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-07 — Lifecycle Attributes in API Reference
+
+- Lifecycle attributes `@since`, `@unstable`, `@stabilized`, `@deprecated(version, note)`, and `@use_instead(path)` are read into a stability state with a stable, unstable, or deprecated badge, a "since" version line, and a deprecation or unstable notice; a deprecation outranks a feature gate in any order · risk low · [[src/PuduLangDocgen/Api/Lifecycle]] · [[test/PuduLangDocgen/ApiLifecycleTest]]
+- Headings, member sections, and summary tables of the API reference show the stability badges and notices; styles for the badges, version line, and notices ship in the default stylesheet · risk low · [[src/PuduLangDocgen/Api/Pages]] · [[src/PuduLangDocgen/Theme/Style]]
+- Documentation tag lines `@param`, `@returns` (or `@return`), and `@field` leave the prose and feed the reference: parameter lists show each description beside its type, returns show the return description, and record field tables fall back to `@field` descriptions; tag lines wrap until a blank line or the next tag · risk low · [[src/PuduLangDocgen/Api/Model]] · [[src/PuduLangDocgen/Api/Pages]] · [[test/PuduLangDocgen/ApiTagsTest]]
+- Attributes `@name` and `@name(args)` are parsed and attached to the next declaration, method, or module. Before, the parser discarded them and with them the documentation written above, which left summary-table descriptions empty; `@` now ends a constant's value so a following attribute is not swallowed · risk low · [[src/PuduLangDocgen/Api/Parser]] · [[src/PuduLangDocgen/Api/Model]]
+
 - 2026-12-05 · 0.1.1 released as tag `v0.1.1` with a GitHub release and the API reference attached; the registry serves `@chrismichaelps/pudu-lang-docgen@0.1.1` · risk low · [[handoffs/2026-12-05-pudu-0-1-4]]
 - 2026-12-05 · Pudu 0.1.4 compatibility: `Serve.respond` passes `answered.body` by value to the `Bytes` `concat` method, matching its parameter and keeping the HEAD path body-free; CI pinned to 0.1.4; prepared 0.1.1 with check, fmt, lint, 16 suites (501 assertions), `pudu doc`, `pudu api`, and the sample site build clean · risk low · [[src/PuduLangDocgen/Serve]] · [[handoffs/2026-12-05-pudu-0-1-4]]
 - 2026-09-29 · governance and shared publishing vocabulary · risk low · [[architecture/_MOC]] · [[src/PuduLangDocgen]]

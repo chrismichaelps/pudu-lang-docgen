@@ -1,0 +1,104 @@
+/** @Docgen.Api.LifecycleTests — lifecycle attributes keep their documentation and show as badges and notices */
+module PuduLangDocgen.ApiLifecycleTest
+
+import Std.Io as Io
+import Std.Test as Test
+import PuduLangDocgen.Api.Catalog as Catalog
+import PuduLangDocgen.Api.Lifecycle as Lifecycle
+import PuduLangDocgen.Api.Model as Model
+import PuduLangDocgen.Api.Pages as Pages
+import PuduLangDocgen.Api.Parser as Parser
+import PuduLangDocgen as Docgen
+import PuduLangDocgen.Markdown.Phrase as Phrase
+
+/// A module whose declarations carry every lifecycle attribute.
+fn source() -> Str {
+  [
+    "/// Clocks and their readings.",
+    "@since(\"0.1.0\")",
+    "module Demo.Clock",
+    "",
+    "/// Ticks per second.",
+    "@since(\"0.1.0\")",
+    "export const RATE: Int = 60",
+    "@since(\"0.2.0\")",
+    "export fn plain() -> Int \{ 1 \}",
+    "",
+    "/// Reads the clock once.",
+    "@since(\"0.1.0\")",
+    "@deprecated(\"0.2.0\", \"Readings drift under load.\")",
+    "@use_instead(\"Demo.Clock.sample\")",
+    "export fn read() -> Int \{ 0 \}",
+    "",
+    "/// Samples the clock.",
+    "@unstable(\"sampling\")",
+    "export fn sample() -> Int \{ 0 \}",
+    "",
+    "/// Something measured.",
+    "export trait Timed \{",
+    "  /// Seconds elapsed.",
+    "  @since(\"0.3.0\")",
+    "  fn seconds(self: &Self) -> Int",
+    "\}"
+  ].join("\n")
+}
+
+/// The parsed demo module.
+fn clock() -> Model.Unit { Parser.parse("src/Demo/Clock.pudu", source()) }
+
+/// The member of the demo module with a name.
+fn named(name: Str) -> Model.Member {
+  for member in clock().members {
+    if member.name == name { return member }
+  }
+  clock().members[0]
+}
+
+/// Attribute names and arguments of a member.
+fn written(member: &Model.Member) -> Array[(Str, Array[Str])] { member.attributes.map(|held: Model.Attribute| (held.name, held.arguments)) }
+
+/// The rendered module page of the demo module.
+fn modulePage() -> Str {
+  let options = Catalog.defaults()
+  let all = Catalog.select(&[clock()], &options)
+  var references: Array[(Str, Docgen.Reference)] = []
+  for reference in Catalog.references(&all, &options) { references = references.push((reference.uid, reference)) }
+  let context = Pages.Context{options: options, references: mapOf(references), outputs: mapOf([]), settings: Phrase.rendering(), units: all}
+  let (found, _problems) = Pages.pages(&all[0], &context)
+  found[0].body
+}
+
+/// The lifecycle state of a member of the demo module.
+fn stateOf(name: Str) -> Lifecycle.State { Lifecycle.of(&named(name).attributes) }
+
+/// Runs every attribute, lifecycle, and page contract.
+fn main() -> Int {
+  let page = modulePage()
+  let checks = Test.suite("ApiLifecycle", &[
+      Test.equals("documentation survives the attributes under it", &Model.summary(named("read").doc), &"Reads the clock once."),
+      Test.equals("attributes keep their order and drop quotes", &written(&named("read")), &[("since", ["0.1.0"]), ("deprecated", ["0.2.0", "Readings drift under load."]), ("use_instead", ["Demo.Clock.sample"])]),
+      Test.equals("a constant's value stops at the next attribute", &named("RATE").signature, &"const RATE: Int = 60"),
+      Test.equals("an undocumented declaration keeps its attribute", &written(&named("plain")), &[("since", ["0.2.0"])]),
+      Test.equals("module attributes", &clock().attributes.map(|held: Model.Attribute| held.name), &["since"]),
+      Test.equals("module documentation", &clock().doc, &"Clocks and their readings."),
+      Test.equals("method attributes", &named("Timed").members.map(|method: Model.Member| written(&method)), &[[("since", ["0.3.0"])]]),
+      Test.equals("method documentation", &named("Timed").members[0].doc, &"Seconds elapsed."),
+      Test.equals("stable by default", &Lifecycle.badge(stateOf("RATE").stability).label, &"stable"),
+      Test.equals("deprecated", &Lifecycle.badge(stateOf("read").stability).label, &"deprecated"),
+      Test.equals("feature gated", &(Lifecycle.badge(stateOf("sample").stability).label, stateOf("sample").feature), &("unstable", "sampling")),
+      Test.equals("a deprecation outranks a later feature gate", &Lifecycle.badge(Lifecycle.of(&[Model.Attribute{name: "deprecated", arguments: ["0.2.0", "Gone."]}, Model.Attribute{name: "unstable", arguments: ["x"]}]).stability).label, &"deprecated"),
+      Test.equals("since text prefers the stabilizing version", &Lifecycle.sinceText(&Lifecycle.of(&[Model.Attribute{name: "since", arguments: ["0.1.0"]}, Model.Attribute{name: "stabilized", arguments: ["0.3.0"]}])), &"since v0.3.0"),
+      Test.equals("no version, no since text", &Lifecycle.sinceText(&stateOf("sample")), &""),
+      Test.equals("deprecation notice", &Lifecycle.noticeText(&stateOf("read")), &"Readings drift under load. Use `Demo.Clock.sample` instead. Deprecated since v0.2.0."),
+      Test.equals("feature gate notice", &Lifecycle.noticeText(&stateOf("sample")), &"Behind the `sampling` feature gate; it may change before it is stable."),
+      Test.equals("stable declarations raise no notice", &Lifecycle.noticeText(&stateOf("RATE")), &""),
+      Test.that("module heading shows its badge and version", page.contains("<p class=\"api-badges\"><span class=\"api-badge api-badge-stable\">stable</span><span class=\"api-since\">since v0.1.0</span></p>")),
+      Test.that("deprecation warning callout", page.contains("<div class=\"api-notice api-notice-deprecated\" role=\"note\"><p class=\"api-notice-title\">Deprecation warning</p>")),
+      Test.that("unstable callout", page.contains("<div class=\"api-notice api-notice-unstable\" role=\"note\"><p class=\"api-notice-title\">Unstable API</p>")),
+      Test.that("summary table shows descriptions", page.contains("</a> <span class=\"api-badge api-badge-deprecated\">deprecated</span></td><td>Reads the clock once.</td>")),
+      Test.that("stable rows carry no badge", page.contains("<code>RATE</code></a></td><td>Ticks per second.</td>"))
+    ])
+  let ran = Test.run(&checks)
+  for failure in Test.failuresOf(&ran) { let _printed = Io.writeErrorLine(failure) }
+  Test.report(&ran)
+}

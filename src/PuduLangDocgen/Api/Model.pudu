@@ -1,6 +1,17 @@
 /** @Docgen.Api.Model — declarations of Pudu modules as documented reference items */
 module PuduLangDocgen.Api.Model
 
+import Std.Map as Map
+
+/** @Docgen.Api.Attribute — an attribute written above a declaration: its name and its argument texts, quotes removed */
+export type Attribute = { name: Str, arguments: Array[Str] }
+
+/** @Docgen.Api.TagKind — what a documentation tag line describes */
+export type TagKind = ParamTag | ReturnsTag | FieldTag
+
+/** @Docgen.Api.Tags — documentation split into its prose and the descriptions its tag lines give, by parameter and field name */
+export type Tags = { prose: Str, params: Array[(Str, Str)], returns: Str, fields: Array[(Str, Str)] }
+
 /** @Docgen.Api.Parameter — one named parameter and its written type */
 export type Parameter = { name: Str, kind: Str }
 
@@ -15,7 +26,8 @@ export type Member = {
   exported: Bool,
   parameters: Array[Parameter],
   returns: Str,
-  members: Array[Member]
+  members: Array[Member],
+  attributes: Array[Attribute]
 }
 
 /** @Docgen.Api.Implementation — a trait implemented for a type, with documented methods */
@@ -27,6 +39,7 @@ export type Unit = {
   path: Str,
   doc: Str,
   line: Int,
+  attributes: Array[Attribute],
   imports: Array[(Str, Str)],
   members: Array[Member],
   implementations: Array[Implementation]
@@ -37,10 +50,78 @@ export fn isType(kind: Str) -> Bool {
   kind == "record" || kind == "union" || kind == "alias" || kind == "opaque" || kind == "trait"
 }
 
-/// The first paragraph of documentation text.
+/// Tag words that open a tag line, and what each describes.
+const TAG_KINDS: Map[Str, TagKind] = mapOf([("@param", ParamTag), ("@returns", ReturnsTag), ("@return", ReturnsTag), ("@field", FieldTag)])
+
+/// Tags with one finished tag line added: `name` is the described name, empty for a return.
+fn added(found: Tags, kind: TagKind, name: Str, text: Str) -> Tags {
+  let held = text.trim()
+  match kind {
+    case ParamTag => Tags{..found, params: found.params.push((name, held))}
+    case FieldTag => Tags{..found, fields: found.fields.push((name, held))}
+    case ReturnsTag => Tags{..found, returns: held}
+  }
+}
+
+/// The tag kind a line opens, if its first word is a tag word.
+fn opening(line: Str) -> Option[TagKind] { TAG_KINDS.get(line.split(" ")[0]) }
+
+/// Documentation split into prose and tag descriptions; a tag line runs until a blank line or the next tag line.
+export fn tags(doc: Str) -> Tags {
+  var result = Tags{prose: "", params: [], returns: "", fields: []}
+  var prose: Array[Str] = []
+  var open: Option[(TagKind, Str)] = None
+  var text = ""
+  for raw in doc.split("\n") {
+    let line = raw.trim()
+    match opening(line) {
+      case Some(kind) => {
+        match open {
+          case Some((held, name)) => { result = added(result, held, name, text) }
+          case None => {}
+        }
+        let words = line.split(" ").filter(|word: Str| !word.isEmpty())
+        let named = match kind {
+          case ReturnsTag => false
+          case _ => words.length() > 1
+        }
+        let name = if named { words[1] } else { "" }
+        let skip = if named { 2 } else { 1 }
+        open = Some((kind, name))
+        text = words.slice(skip, words.length()).join(" ")
+      }
+      case None => {
+        match open {
+          case Some((held, name)) => {
+            if line.isEmpty() {
+              result = added(result, held, name, text)
+              open = None
+            } else { text = text + " " + line }
+          }
+          case None => { prose = prose.push(raw) }
+        }
+      }
+    }
+  }
+  match open {
+    case Some((held, name)) => { result = added(result, held, name, text) }
+    case None => {}
+  }
+  Tags{..result, prose: prose.join("\n").trim()}
+}
+
+/// The description given for a name, or empty text.
+export fn described(pairs: &Array[(Str, Str)], name: Str) -> Str {
+  for (key, text) in *pairs {
+    if key == name { return text }
+  }
+  ""
+}
+
+/// The first paragraph of documentation prose; tag lines are not part of it.
 export fn summary(doc: Str) -> Str {
   var lines: Array[Str] = []
-  for line in doc.split("\n") {
+  for line in tags(doc).prose.split("\n") {
     if line.trim().isEmpty() {
       if !lines.isEmpty() { break }
     } else if line.trim().startsWith("#") || line.trim().startsWith("```") {
