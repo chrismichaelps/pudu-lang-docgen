@@ -1,0 +1,96 @@
+/** @Docgen.Api.Lifecycle — a declaration's stability read from its lifecycle attributes, and the badges and notices shown for it */
+module PuduLangDocgen.Api.Lifecycle
+
+import Std.Map as Map
+import PuduLangDocgen.Api.Model as Model
+
+/** @Docgen.Api.Stability — where a declaration stands: settled, behind a feature gate, or on its way out */
+export type Stability = Stable | Unstable | Deprecated
+
+/** @Docgen.Api.State — the stability with the versions, feature, note, and replacement its attributes carry */
+export type State = {
+  stability: Stability,
+  since: Str,
+  stabilized: Str,
+  feature: Str,
+  deprecatedIn: Str,
+  note: Str,
+  replacement: Str
+}
+
+/** @Docgen.Api.Badge — the label and class modifier a stability shows as, and the title of the notice it raises */
+export type Badge = { label: Str, modifier: Str, notice: Str }
+
+/// The badge each stability shows as.
+const BADGES: Map[Stability, Badge] = mapOf([
+    (Stable, Badge{label: "stable", modifier: "stable", notice: ""}),
+    (Unstable, Badge{label: "unstable", modifier: "unstable", notice: "Unstable API"}),
+    (Deprecated, Badge{label: "deprecated", modifier: "deprecated", notice: "Deprecation warning"})
+  ])
+
+/// A state with no lifecycle attributes: stable, with no versions recorded.
+const SETTLED: State = State{stability: Stable, since: "", stabilized: "", feature: "", deprecatedIn: "", note: "", replacement: ""}
+
+/// The argument at a position, or empty text.
+fn argument(attribute: &Model.Attribute, at: Int) -> Str {
+  if at < attribute.arguments.length() { attribute.arguments[at] } else { "" }
+}
+
+/// The stability a feature gate leaves: a deprecation stays, anything else becomes unstable.
+fn gated(stability: Stability) -> Stability {
+  match stability {
+    case Deprecated => Deprecated
+    case _ => Unstable
+  }
+}
+
+/// One attribute folded into a state; a deprecation outranks a feature gate whatever their order.
+fn folded(state: State, attribute: &Model.Attribute) -> State {
+  match attribute.name {
+    case "since" => State{..state, since: argument(attribute, 0)}
+    case "stabilized" => State{..state, stabilized: argument(attribute, 0)}
+    case "unstable" => State{..state, feature: argument(attribute, 0), stability: gated(state.stability)}
+    case "deprecated" => State{..state, stability: Deprecated, deprecatedIn: argument(attribute, 0), note: argument(attribute, 1)}
+    case "use_instead" => State{..state, replacement: argument(attribute, 0)}
+    case _ => state
+  }
+}
+
+/// The lifecycle state written by a declaration's attributes.
+export fn of(attributes: &Array[Model.Attribute]) -> State {
+  var state = SETTLED
+
+  for attribute in *attributes { state = folded(state, &attribute) }
+
+  state
+}
+
+/// The badge a stability shows as.
+export fn badge(stability: Stability) -> Badge {
+  match BADGES.get(stability) {
+    case Some(found) => found
+    case None => Badge{label: "stable", modifier: "stable", notice: ""}
+  }
+}
+
+/// The version text shown beside the badge: the stabilizing version when there is one, else the introducing one.
+export fn sinceText(state: &State) -> Str {
+  let version = if state.stabilized.isEmpty() { state.since } else { state.stabilized }
+
+  if version.isEmpty() { "" } else { "since v" + version }
+}
+
+/// The notice text of a deprecated or feature-gated declaration, as Markdown; empty for a stable one.
+export fn noticeText(state: &State) -> Str {
+  match state.stability {
+    case Deprecated => {
+      let reason = if state.note.isEmpty() { "This declaration is deprecated." } else { state.note }
+      let instead = if state.replacement.isEmpty() { "" } else { " Use `" + state.replacement + "` instead." }
+      let since = if state.deprecatedIn.isEmpty() { "" } else { " Deprecated since v" + state.deprecatedIn + "." }
+
+      reason + instead + since
+    }
+    case Unstable => "Behind the `" + state.feature + "` feature gate; it may change before it is stable."
+    case Stable => ""
+  }
+}

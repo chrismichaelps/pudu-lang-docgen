@@ -9,6 +9,8 @@ One page per suite under `test/`, listing the contracts it holds.
 
 - [[test/PuduLangDocgen/ApiExportTest]] — extracted declarations round out as model, Markdown, and API pages (18 checks).
 - [[test/PuduLangDocgen/ApiLexerTest]] — source boundaries, literals, and comments lex without loss (24 checks).
+- [[test/PuduLangDocgen/ApiLifecycleTest]] — lifecycle attributes keep their documentation and show as badges and notices (22 checks).
+- [[test/PuduLangDocgen/ApiTagsTest]] — documentation tag lines leave the prose and describe their parameters, return, and fields (11 checks).
 - [[test/PuduLangDocgen/ApiTest]] — Pudu declarations become linked reference pages (45 checks).
 - [[test/PuduLangDocgen/BuildTest]] — whole-site plans validate before any output is produced (26 checks).
 - [[test/PuduLangDocgen/ConfigurationTest]] — project configuration reads typed options and refuses mistakes (46 checks).
